@@ -1,0 +1,233 @@
+[
+    {
+        "id": "339f53038fce9089",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "284f0e61bb78644e",
+        "type": "tab",
+        "label": "Smart Fish Trap + Dashboard",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "c9f9657c83665947",
+        "type": "MySQLdatabase",
+        "name": "Data Base",
+        "host": "10.149.57.122",
+        "port": "3306",
+        "db": "db_smartfish",
+        "tz": "",
+        "charset": "UTF8"
+    },
+    {
+        "id": "b914ca762c6ffe5e",
+        "type": "mqtt-broker",
+        "name": "Smart Fish Trap",
+        "broker": "127.0.0.1",
+        "port": 1883,
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "bbe28dd83df24c04",
+        "type": "mqtt in",
+        "z": "284f0e61bb78644e",
+        "name": "Smart Fish Trap",
+        "topic": "FISH-TX",
+        "qos": "2",
+        "datatype": "utf8",
+        "broker": "b914ca762c6ffe5e",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 110,
+        "y": 120,
+        "wires": [
+            [
+                "9e65598c40ad3ae7"
+            ]
+        ]
+    },
+    {
+        "id": "9e65598c40ad3ae7",
+        "type": "json",
+        "z": "284f0e61bb78644e",
+        "name": "Parse JSON",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 290,
+        "y": 120,
+        "wires": [
+            [
+                "f413760b1f9c402b"
+            ]
+        ]
+    },
+    {
+        "id": "f413760b1f9c402b",
+        "type": "function",
+        "z": "284f0e61bb78644e",
+        "name": "Prepare SQL INSERT",
+        "func": "const data = msg.payload;\n\nmsg.topic = `INSERT INTO telemetry_data \n(device_id, session_id, packet_id, object_count, total_object, current_ma, rssi, signal_status, gps_status, latitude, longitude) \nVALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;\n\nmsg.payload = [\n    data.device_id || 'FISH-TX-01',\n    data.session_id || '-',\n    Number(data.packet_id || 0),\n    Number(data.object_count || 0),\n    Number(data.total_object || 0),\n    parseFloat(data.current_ma || data.current || 0),\n    Number(data.rssi || -100),\n    data.signal || data.signal_status || '-',\n    data.gps_status || '-',\n    parseFloat(data.latitude || 0),\n    parseFloat(data.longitude || 0)\n];\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "x": 500,
+        "y": 120,
+        "wires": [
+            [
+                "a3abde3451a85fd5"
+            ]
+        ]
+    },
+    {
+        "id": "a3abde3451a85fd5",
+        "type": "mysql",
+        "z": "284f0e61bb78644e",
+        "mydb": "c9f9657c83665947",
+        "name": "db_smartfish",
+        "x": 710,
+        "y": 120,
+        "wires": [
+            [
+                "03ec2ca144405cff"
+            ]
+        ]
+    },
+    {
+        "id": "03ec2ca144405cff",
+        "type": "debug",
+        "z": "284f0e61bb78644e",
+        "name": "DB Status",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 890,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "a2e973c9d539f091",
+        "type": "http in",
+        "z": "284f0e61bb78644e",
+        "name": "GET /get_data",
+        "url": "/get_data",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 110,
+        "y": 240,
+        "wires": [
+            [
+                "dde55b958eed9bfe"
+            ]
+        ]
+    },
+    {
+        "id": "dde55b958eed9bfe",
+        "type": "function",
+        "z": "284f0e61bb78644e",
+        "name": "Query SELECT & Devices",
+        "func": "const deviceId = msg.req.query.node_id || '';\n\n// Ambil daftar device_id unik sekaligus 50 data terakhir\nconst filterSql = deviceId ? 'WHERE device_id = ?' : '';\nmsg.topic = `\n  SELECT * FROM (\n    SELECT id, device_id, session_id, packet_id, object_count, total_object, current_ma, rssi, signal_status, gps_status, latitude, longitude,\n           DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i:%s') AS timestamp\n    FROM telemetry_data\n    ${filterSql}\n    ORDER BY id DESC\n    LIMIT 50\n  ) AS sub\n  ORDER BY id ASC;\n`;\n\nmsg.payload = deviceId ? [deviceId] : [];\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 340,
+        "y": 240,
+        "wires": [
+            [
+                "a86ca64e91524080"
+            ]
+        ]
+    },
+    {
+        "id": "a86ca64e91524080",
+        "type": "mysql",
+        "z": "284f0e61bb78644e",
+        "mydb": "c9f9657c83665947",
+        "name": "Read db_smartfish",
+        "x": 570,
+        "y": 240,
+        "wires": [
+            [
+                "5c193e53c01a5960"
+            ]
+        ]
+    },
+    {
+        "id": "5c193e53c01a5960",
+        "type": "function",
+        "z": "284f0e61bb78644e",
+        "name": "Mapping ke Format Dashboard",
+        "func": "const records = (msg.payload || []).map(row => ({\n    id: Number(row.id),\n    node_id: row.device_id,\n    node_name: row.device_id,\n    pir_objects: Number(row.total_object ?? row.object_count ?? 0),\n    current_ma: parseFloat(row.current_ma ?? 0),\n    rssi_dbm: Number(row.rssi ?? -100),\n    latitude: parseFloat(row.latitude ?? 0),\n    longitude: parseFloat(row.longitude ?? 0),\n    timestamp: row.timestamp\n}));\n\n// Ekstrak daftar device_id unik secara otomatis dari records\nconst uniqueIds = [...new Set(records.map(r => r.node_id))];\nconst nodes = uniqueIds.map(id => ({ node_id: id, node_name: id }));\n\nmsg.headers = {\n    'Content-Type': 'application/json',\n    'Access-Control-Allow-Origin': '*'\n};\n\nmsg.payload = {\n    status: 'success',\n    database: 'db_smartfish',\n    nodes: nodes,\n    records: records\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 810,
+        "y": 240,
+        "wires": [
+            [
+                "67edc67f41a07d41"
+            ]
+        ]
+    },
+    {
+        "id": "67edc67f41a07d41",
+        "type": "http response",
+        "z": "284f0e61bb78644e",
+        "name": "Kirim JSON",
+        "statusCode": "200",
+        "headers": {},
+        "x": 1030,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "bf1ec640c5254967",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-mysql": "3.0.3"
+        }
+    }
+]
